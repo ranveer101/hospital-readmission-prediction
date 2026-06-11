@@ -1,3 +1,7 @@
+from pathlib import Path
+
+import joblib
+import pandas as pd
 import streamlit as st
 
 from src.predictor import (
@@ -18,11 +22,39 @@ from src.preprocessing import (
 from src.utils import clamp_int
 
 
+PROJECT_ROOT = Path(__file__).resolve().parent
+DATA_PATH = PROJECT_ROOT / "data" / "diabetic_data.csv"
+CLEANED_X_PATH = PROJECT_ROOT / "notebooks" / "cleaned_X.pkl"
+CLEANED_Y_PATH = PROJECT_ROOT / "notebooks" / "cleaned_y.pkl"
+REPORTS_DIR = PROJECT_ROOT / "reports"
+
+CHART_COLORS = {
+    "teal": "#176b75",
+    "navy": "#152033",
+    "amber": "#b86b27",
+    "rose": "#b42318",
+    "green": "#157347",
+    "line": "#d9e2ec",
+    "muted": "#607086",
+}
+
+
 @st.cache_resource
 def load_artifacts():
     scaler, pca, model = load_model_artifacts()
     label_encoders = load_label_encoders()
     return scaler, pca, model, label_encoders
+
+
+@st.cache_data(show_spinner=False)
+def load_dataset_overview():
+    columns = ["readmitted", "age", "medical_specialty"]
+    return pd.read_csv(DATA_PATH, usecols=columns)
+
+
+@st.cache_data(show_spinner=False)
+def load_cleaned_model_data():
+    return joblib.load(CLEANED_X_PATH), joblib.load(CLEANED_Y_PATH)
 
 
 def field(label, description):
@@ -95,6 +127,76 @@ def section_header(title, detail):
             <div>
                 <div class="section-title">{title}</div>
                 <div class="section-detail">{detail}</div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def dashboard_heading(eyebrow, title, detail):
+    st.markdown(
+        f"""
+        <div class="dashboard-heading">
+            <div class="dashboard-eyebrow">{eyebrow}</div>
+            <div class="dashboard-title">{title}</div>
+            <div class="dashboard-detail">{detail}</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def chart_shell(title, detail):
+    st.markdown(
+        f"""
+        <div class="chart-shell">
+            <div class="chart-title">{title}</div>
+            <div class="chart-detail">{detail}</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def unavailable_chart(title, detail):
+    st.markdown(
+        f"""
+        <div class="chart-empty">
+            <div class="chart-empty-title">{title}</div>
+            <div class="chart-empty-detail">{detail}</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def report_chart(filename, title, detail):
+    chart_shell(title, detail)
+    path = REPORTS_DIR / filename
+    if path.exists():
+        st.image(str(path), use_container_width=True)
+    else:
+        unavailable_chart(title, f"{detail} Missing file: reports/{filename}")
+
+
+def prediction_summary(probability):
+    risk_color = CHART_COLORS["rose"] if probability >= 0.5 else CHART_COLORS["green"]
+    safe_probability = max(0.0, min(1.0, probability))
+    st.markdown(
+        f"""
+        <div class="probability-card">
+            <div class="probability-topline">
+                <span>Risk score</span>
+                <strong>{safe_probability:.1%}</strong>
+            </div>
+            <div class="probability-track">
+                <div class="probability-fill" style="width: {safe_probability * 100:.1f}%; background: {risk_color};"></div>
+            </div>
+            <div class="probability-scale">
+                <span>0%</span>
+                <span>50% threshold</span>
+                <span>100%</span>
             </div>
         </div>
         """,
@@ -321,6 +423,96 @@ def main():
                 margin-bottom: 0.85rem;
             }
 
+            .dashboard-heading {
+                margin: 1.55rem 0 0.9rem;
+                padding-top: 0.2rem;
+            }
+
+            .dashboard-eyebrow {
+                color: var(--teal);
+                font-size: 0.75rem;
+                font-weight: 850;
+                letter-spacing: 0.08em;
+                text-transform: uppercase;
+                margin-bottom: 0.18rem;
+            }
+
+            .dashboard-title {
+                color: var(--ink);
+                font-size: 1.45rem;
+                font-weight: 900;
+                line-height: 1.18;
+            }
+
+            .dashboard-detail {
+                color: var(--muted);
+                font-size: 0.92rem;
+                line-height: 1.42;
+                margin-top: 0.2rem;
+                max-width: 840px;
+            }
+
+            .chart-shell {
+                background: var(--panel);
+                border: 1px solid var(--line);
+                border-bottom: 0;
+                border-radius: 8px 8px 0 0;
+                padding: 0.85rem 0.95rem 0.62rem;
+                min-height: 86px;
+                box-shadow: 0 12px 30px rgba(20, 42, 66, 0.05);
+            }
+
+            .chart-title {
+                color: var(--ink);
+                font-size: 1rem;
+                font-weight: 900;
+                line-height: 1.2;
+            }
+
+            .chart-detail {
+                color: var(--muted);
+                font-size: 0.8rem;
+                line-height: 1.35;
+                margin-top: 0.22rem;
+            }
+
+            .chart-empty {
+                background: #fbfdff;
+                border: 1px dashed #b8c7d6;
+                border-radius: 0 0 8px 8px;
+                padding: 1.3rem;
+                min-height: 210px;
+                display: grid;
+                align-content: center;
+                text-align: center;
+            }
+
+            .chart-empty-title {
+                color: var(--ink);
+                font-weight: 850;
+            }
+
+            .chart-empty-detail {
+                color: var(--muted);
+                font-size: 0.84rem;
+                margin-top: 0.25rem;
+            }
+
+            div[data-testid="stImage"] {
+                background: var(--panel);
+                border: 1px solid var(--line);
+                border-top: 0;
+                border-radius: 0 0 8px 8px;
+                padding: 0.35rem 0.55rem 0.7rem;
+                box-shadow: 0 12px 30px rgba(20, 42, 66, 0.05);
+                margin-bottom: 0.95rem;
+            }
+
+            div[data-testid="stImage"] img {
+                border-radius: 6px;
+                width: 100%;
+            }
+
             div[data-testid="stForm"] {
                 background: var(--panel);
                 border: 1px solid var(--line);
@@ -525,6 +717,50 @@ def main():
                 background: #f1fbf5;
             }
 
+            .probability-card {
+                background: var(--panel);
+                border: 1px solid var(--line);
+                border-radius: 8px;
+                padding: 1rem 1.05rem;
+                box-shadow: 0 12px 30px rgba(20, 42, 66, 0.07);
+            }
+
+            .probability-topline {
+                display: flex;
+                justify-content: space-between;
+                align-items: baseline;
+                color: var(--muted);
+                font-size: 0.86rem;
+                font-weight: 800;
+            }
+
+            .probability-topline strong {
+                color: var(--ink);
+                font-size: 1.65rem;
+                line-height: 1;
+            }
+
+            .probability-track {
+                height: 0.8rem;
+                background: #e8eef5;
+                border-radius: 999px;
+                overflow: hidden;
+                margin-top: 0.85rem;
+            }
+
+            .probability-fill {
+                height: 100%;
+                border-radius: 999px;
+            }
+
+            .probability-scale {
+                display: flex;
+                justify-content: space-between;
+                color: var(--muted);
+                font-size: 0.72rem;
+                margin-top: 0.45rem;
+            }
+
             .stAlert {
                 border-radius: 8px;
             }
@@ -543,6 +779,19 @@ def main():
         st.stop()
 
     feature_columns = get_feature_columns(scaler)
+    try:
+        overview_df = load_dataset_overview()
+        total_records = len(overview_df)
+        readmitted_30 = int((overview_df["readmitted"] == "<30").sum())
+        readmission_rate = readmitted_30 / total_records if total_records else 0
+        specialty_count = int(
+            overview_df["medical_specialty"].replace("?", pd.NA).dropna().nunique()
+        )
+    except Exception:
+        total_records = 0
+        readmitted_30 = 0
+        readmission_rate = 0
+        specialty_count = 0
 
     st.markdown(
         """
@@ -551,7 +800,7 @@ def main():
             <div class="hero-title">Hospital Readmission Risk Prediction</div>
             <div class="hero-copy">
                 A focused prediction interface using the top 15 important model features.
-                Remaining model inputs use source-data mode/median defaults in the background.
+                Remaining model inputs use saved training-data defaults, mostly mode values, in the background.
             </div>
             <div class="hero-meta">
                 <span class="hero-chip">+ Clinical history</span>
@@ -568,13 +817,13 @@ def main():
 
     card_a, card_b, card_c, card_d = st.columns(4)
     with card_a:
-        stat_card("+ Visible Inputs", "15", "Feature-importance selected")
+        stat_card("Dataset Rows", f"{total_records:,}" if total_records else "N/A", "Source encounters")
     with card_b:
-        stat_card("# Full Model Schema", str(len(feature_columns)), "Hidden defaults included")
+        stat_card("30-Day Readmits", f"{readmitted_30:,}" if readmitted_30 else "N/A", f"{readmission_rate:.1%} of rows")
     with card_c:
-        stat_card("% PCA Components", str(pca.n_components_), "Variance-preserving transform")
+        stat_card("PCA Components", str(pca.n_components_), "Variance-preserving transform")
     with card_d:
-        stat_card("-> Classifier", model.__class__.__name__, "Saved estimator")
+        stat_card("Specialties", f"{specialty_count:,}" if specialty_count else "N/A", "Known specialty labels")
 
     st.write("")
 
@@ -610,6 +859,68 @@ def main():
             pipeline_step("3", "Transform", "Inputs are ordered, scaled, and passed through saved PCA.")
         with pipe_d:
             pipeline_step("4", "Predict", "Logistic Regression returns class and probability.")
+
+    dashboard_heading(
+        "Dataset Overview",
+        "Readmission Patterns and Patient Mix",
+        "Quick visual checks for class balance, patient age bands, and the most frequent specialties in the source dataset.",
+    )
+    overview_a, overview_b = st.columns(2)
+    with overview_a:
+        report_chart(
+            "readmission_distribution.png",
+            "Readmission Distribution",
+            "Class balance across no readmission, readmission after 30 days, and readmission within 30 days.",
+        )
+    with overview_b:
+        report_chart(
+            "age_distribution.png",
+            "Age Distribution",
+            "Encounter counts by patient age bracket.",
+        )
+    report_chart(
+        "top_specialties.png",
+        "Top Medical Specialties",
+        "Most common known specialties after excluding missing specialty labels.",
+    )
+
+    dashboard_heading(
+        "Model Analysis",
+        "Dimensionality Reduction and Classification Quality",
+        "Saved notebook outputs for PCA variance, classifier discrimination, precision-recall behavior, and confusion matrix counts.",
+    )
+    model_a, model_b = st.columns(2)
+    with model_a:
+        report_chart(
+            "pca_variance.png",
+            "PCA Explained Variance",
+            "Cumulative variance retained by principal components before classification.",
+        )
+    with model_b:
+        report_chart(
+            "confusion_matrix.png",
+            "Confusion Matrix",
+            "Actual versus predicted readmission classes on the evaluation split.",
+        )
+    model_c, model_d = st.columns(2)
+    with model_c:
+        report_chart(
+            "roc_curve.png",
+            "ROC Curve",
+            "True-positive rate versus false-positive rate across classification thresholds.",
+        )
+    with model_d:
+        report_chart(
+            "pr_curve.png",
+            "Precision-Recall Curve",
+            "Precision and recall tradeoff for the readmission-positive class.",
+        )
+
+    dashboard_heading(
+        "Prediction",
+        "Patient-Level Readmission Estimate",
+        "Enter the high-signal fields, then review the predicted class, risk score, and probability threshold.",
+    )
 
     with st.form("prediction_form"):
         st.markdown(
@@ -775,12 +1086,14 @@ def main():
             if prediction == 1:
                 st.markdown('<div class="result-card risk-high">', unsafe_allow_html=True)
                 st.error("High readmission risk within 30 days")
+                st.caption("The predicted probability is at or above the 50% model threshold.")
             else:
                 st.markdown('<div class="result-card risk-low">', unsafe_allow_html=True)
                 st.success("Lower readmission risk within 30 days")
+                st.caption("The predicted probability is below the 50% model threshold.")
             st.markdown("</div>", unsafe_allow_html=True)
         with probability_col:
-            st.metric("Predicted probability", f"{probability:.1%}")
+            prediction_summary(probability)
 
         with st.expander("Model input details"):
             st.caption("Visible fields are user-entered. Remaining columns use saved default values.")
